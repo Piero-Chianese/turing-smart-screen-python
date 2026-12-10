@@ -133,6 +133,9 @@ dmypy.json
 .idea/
 .vscode/
 
+# AI agent local state (shared instructions are in AGENTS.md / CLAUDE.md)
+.claude/settings.local.json
+
 # Git mergetool backup
 *.orig
 
