@@ -27,9 +27,10 @@ def _get_theme_file_path(filename: Optional[str]) -> Optional[str]:
     return os.path.join(config.MEDIA_THEME_DATA.get("PATH", ""), filename)
 
 
-def _clamp_coord(x: int, y: int, w: int = 0, h: int = 0) -> Tuple[int, int, int, int]:
-    disp_w = display.lcd.get_width()
-    disp_h = display.lcd.get_height()
+def _clamp_coord(x: int, y: int, w: int = 0, h: int = 0, target_lcd=None) -> Tuple[int, int, int, int]:
+    lcd = target_lcd if target_lcd is not None else display.lcd
+    disp_w = lcd.get_width()
+    disp_h = lcd.get_height()
     cx = max(0, min(x, disp_w - 1))
     cy = max(0, min(y, disp_h - 1))
     cw = max(1, min(w, disp_w - cx)) if w > 0 else 0
@@ -64,15 +65,17 @@ class MediaScreen:
         self._last_dur_str = None
         self._last_thumb_id = None
 
-    def display_static_elements(self):
+    def display_static_elements(self, target_lcd=None):
         """Draws background and static elements defined in the media theme."""
         if not config.MEDIA_THEME_DATA:
             return
 
+        lcd = target_lcd if target_lcd is not None else display.lcd
+
         # Ensure correct orientation for media theme
         from library.display import get_theme_orientation
         media_orient = get_theme_orientation(config.MEDIA_THEME_DATA)
-        display.lcd.SetOrientation(media_orient)
+        lcd.SetOrientation(media_orient)
 
         theme_path = config.MEDIA_THEME_DATA.get("PATH", "")
 
@@ -85,9 +88,10 @@ class MediaScreen:
                 img_data.get("Y", 0),
                 img_data.get("WIDTH", 0),
                 img_data.get("HEIGHT", 0),
+                target_lcd=lcd,
             )
             logger.debug(f"MediaScreen: Drawing static image '{name}' from {img_path}")
-            display.lcd.DisplayBitmap(
+            lcd.DisplayBitmap(
                 bitmap_path=img_path,
                 x=x,
                 y=y,
@@ -104,8 +108,9 @@ class MediaScreen:
                 txt_data.get("Y", 0),
                 txt_data.get("WIDTH", 0),
                 txt_data.get("HEIGHT", 0),
+                target_lcd=lcd,
             )
-            display.lcd.DisplayText(
+            lcd.DisplayText(
                 text=txt_data.get("TEXT", ""),
                 x=x,
                 y=y,
@@ -120,7 +125,7 @@ class MediaScreen:
                 anchor=txt_data.get("ANCHOR", "lt"),
             )
 
-    def render(self, force_redraw: bool = False):
+    def render(self, force_redraw: bool = False, target_lcd=None):
         """
         Refreshes dynamic media elements (track, artist, album art, progress bar).
         Only pushes updates to the LCD when values have changed.
@@ -128,7 +133,10 @@ class MediaScreen:
         if not config.MEDIA_THEME_DATA:
             return
 
-        if force_redraw:
+        lcd = target_lcd if target_lcd is not None else display.lcd
+        is_virtual = (target_lcd is not None)
+
+        if force_redraw or is_virtual:
             self.reset_cache()
 
         layout = config.MEDIA_THEME_DATA.get("media_layout", {})
@@ -160,36 +168,40 @@ class MediaScreen:
         cover_cfg = layout.get("COVER_ART", {})
         if cover_cfg.get("SHOW", True):
             thumb_id = id(thumbnail) if thumbnail else "DEFAULT"
-            if thumb_id != self._last_thumb_id or force_redraw:
-                self._last_thumb_id = thumb_id
+            if thumb_id != self._last_thumb_id or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_thumb_id = thumb_id
                 cx, cy, cw, ch = _clamp_coord(
                     cover_cfg.get("X", 25),
                     cover_cfg.get("Y", 65),
                     cover_cfg.get("WIDTH", 180),
                     cover_cfg.get("HEIGHT", 180),
+                    target_lcd=lcd,
                 )
 
                 if thumbnail:
                     img_to_draw = thumbnail.resize((cw, ch), Image.Resampling.LANCZOS)
-                    display.lcd.DisplayPILImage(img_to_draw, cx, cy, cw, ch)
+                    lcd.DisplayPILImage(img_to_draw, cx, cy, cw, ch)
                 else:
                     def_cover_path = _get_theme_file_path(cover_cfg.get("DEFAULT_IMAGE", "default_cover.png"))
                     if def_cover_path and os.path.exists(def_cover_path):
-                        display.lcd.DisplayBitmap(def_cover_path, cx, cy, cw, ch)
+                        lcd.DisplayBitmap(def_cover_path, cx, cy, cw, ch)
 
         # 2. Track Title
         title_cfg = layout.get("TITLE", {})
         if title_cfg.get("SHOW", True):
             display_title = _truncate_text(title, title_cfg.get("MAX_LENGTH", 25))
-            if display_title != self._last_title or force_redraw:
-                self._last_title = display_title
+            if display_title != self._last_title or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_title = display_title
                 tx, ty, tw, th = _clamp_coord(
                     title_cfg.get("X", 225),
                     title_cfg.get("Y", 70),
                     title_cfg.get("WIDTH", 245),
                     title_cfg.get("HEIGHT", 35),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=display_title,
                     x=tx,
                     y=ty,
@@ -208,15 +220,17 @@ class MediaScreen:
         artist_cfg = layout.get("ARTIST", {})
         if artist_cfg.get("SHOW", True):
             display_artist = _truncate_text(artist, artist_cfg.get("MAX_LENGTH", 30))
-            if display_artist != self._last_artist or force_redraw:
-                self._last_artist = display_artist
+            if display_artist != self._last_artist or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_artist = display_artist
                 ax, ay, aw, ah = _clamp_coord(
                     artist_cfg.get("X", 225),
                     artist_cfg.get("Y", 115),
                     artist_cfg.get("WIDTH", 245),
                     artist_cfg.get("HEIGHT", 30),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=display_artist,
                     x=ax,
                     y=ay,
@@ -235,15 +249,17 @@ class MediaScreen:
         album_cfg = layout.get("ALBUM", {})
         if album_cfg.get("SHOW", True):
             display_album = _truncate_text(album, album_cfg.get("MAX_LENGTH", 32))
-            if display_album != self._last_album or force_redraw:
-                self._last_album = display_album
+            if display_album != self._last_album or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_album = display_album
                 alx, aly, alw, alh = _clamp_coord(
                     album_cfg.get("X", 225),
                     album_cfg.get("Y", 155),
                     album_cfg.get("WIDTH", 245),
                     album_cfg.get("HEIGHT", 25),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=display_album if display_album else " ",
                     x=alx,
                     y=aly,
@@ -261,15 +277,17 @@ class MediaScreen:
         # 5. Playback Status
         status_cfg = layout.get("STATUS", {})
         if status_cfg.get("SHOW", True):
-            if status_text != self._last_status or force_redraw:
-                self._last_status = status_text
+            if status_text != self._last_status or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_status = status_text
                 sx, sy, sw, sh = _clamp_coord(
                     status_cfg.get("X", 225),
                     status_cfg.get("Y", 195),
                     status_cfg.get("WIDTH", 245),
                     status_cfg.get("HEIGHT", 25),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=status_text,
                     x=sx,
                     y=sy,
@@ -289,15 +307,17 @@ class MediaScreen:
         if bar_cfg.get("SHOW", True):
             progress_pct = int((position / duration * 100)) if duration > 0 else 0
             progress_pct = max(0, min(100, progress_pct))
-            if progress_pct != self._last_progress_val or force_redraw:
-                self._last_progress_val = progress_pct
+            if progress_pct != self._last_progress_val or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_progress_val = progress_pct
                 bx, by, bw, bh = _clamp_coord(
                     bar_cfg.get("X", 25),
                     bar_cfg.get("Y", 265),
                     bar_cfg.get("WIDTH", 430),
                     bar_cfg.get("HEIGHT", 8),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayProgressBar(
+                lcd.DisplayProgressBar(
                     x=bx,
                     y=by,
                     width=bw,
@@ -315,15 +335,17 @@ class MediaScreen:
         pos_cfg = layout.get("TIME_POSITION", {})
         if pos_cfg.get("SHOW", True):
             pos_str = format_seconds(position)
-            if pos_str != self._last_pos_str or force_redraw:
-                self._last_pos_str = pos_str
+            if pos_str != self._last_pos_str or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_pos_str = pos_str
                 px, py, pw, ph = _clamp_coord(
                     pos_cfg.get("X", 25),
                     pos_cfg.get("Y", 280),
                     pos_cfg.get("WIDTH", 0),
                     pos_cfg.get("HEIGHT", 0),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=pos_str,
                     x=px,
                     y=py,
@@ -342,15 +364,17 @@ class MediaScreen:
         dur_cfg = layout.get("TIME_DURATION", {})
         if dur_cfg.get("SHOW", True):
             dur_str = format_seconds(duration)
-            if dur_str != self._last_dur_str or force_redraw:
-                self._last_dur_str = dur_str
+            if dur_str != self._last_dur_str or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_dur_str = dur_str
                 dx, dy, dw, dh = _clamp_coord(
                     dur_cfg.get("X", 455),
                     dur_cfg.get("Y", 280),
                     dur_cfg.get("WIDTH", 0),
                     dur_cfg.get("HEIGHT", 0),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=dur_str,
                     x=dx,
                     y=dy,

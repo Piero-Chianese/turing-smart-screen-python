@@ -183,7 +183,10 @@ class LcdComm(ABC):
             self.closeSerial()
             time.sleep(1)
             self.openSerial()
-            self.serial_write(line)
+            try:
+                self.serial_write(line)
+            except serial.SerialException as e:
+                logger.error(f'SerialException on retry: Failed to send serial data to device: {e}')
 
     def ReadData(self, readSize: int):
         try:
@@ -200,7 +203,11 @@ class LcdComm(ABC):
             self.closeSerial()
             time.sleep(1)
             self.openSerial()
-            return self.serial_read(readSize)
+            try:
+                return self.serial_read(readSize)
+            except serial.SerialException as e:
+                logger.error(f"SerialException on retry: Failed to read serial data from device: {e}")
+                return b''
 
     @staticmethod
     def auto_detect_com_port() -> Optional[str]:

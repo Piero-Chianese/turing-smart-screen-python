@@ -208,6 +208,32 @@ def ClockStats():
         clock_screen.render()
 
 
+
+AGENT_INTERVAL = config.CONFIG_DATA.get('agent_screen', {}).get("INTERVAL", 2) if config.CONFIG_DATA.get('agent_screen', {}).get("ENABLED", True) else 0
+
+
+@async_job("Agent_Stats")
+@schedule(timedelta(seconds=AGENT_INTERVAL).total_seconds())
+def AgentStats():
+    from library.page_manager import page_manager, PAGE_AGENTS
+    if page_manager.is_page_active(PAGE_AGENTS):
+        from library.agents.agent_screen import agent_screen
+        agent_screen.refresh()
+
+
+
+USAGE_INTERVAL = config.CONFIG_DATA.get('usage_screen', {}).get("INTERVAL", 5) if config.CONFIG_DATA.get('usage_screen', {}).get("ENABLED", True) else 0
+
+
+@async_job("Usage_Stats")
+@schedule(timedelta(seconds=USAGE_INTERVAL).total_seconds())
+def UsageStats():
+    from library.page_manager import page_manager, PAGE_USAGE
+    if page_manager.is_page_active(PAGE_USAGE):
+        from library.agents.usage_screen import usage_screen
+        usage_screen.refresh()
+
+
 @async_job("Queue_Handler")
 @schedule(timedelta(milliseconds=1).total_seconds())
 def QueueHandler():
@@ -216,12 +242,18 @@ def QueueHandler():
         # Empty the action queue to allow program to exit cleanly
         while not config.update_queue.empty():
             f, args = config.update_queue.get()
-            f(*args)
+            try:
+                f(*args)
+            except Exception as e:
+                logger.error(f"Error executing queued action during exit: {e}")
     else:
         # Execute first action in the queue
         f, args = config.update_queue.get()
         if f:
-            f(*args)
+            try:
+                f(*args)
+            except Exception as e:
+                logger.error(f"Error executing queued action: {e}")
 
 
 def is_queue_empty() -> bool:

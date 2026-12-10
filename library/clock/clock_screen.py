@@ -21,9 +21,10 @@ def _get_theme_file_path(filename: Optional[str]) -> Optional[str]:
     return os.path.join(config.CLOCK_THEME_DATA.get("PATH", ""), filename)
 
 
-def _clamp_coord(x: int, y: int, w: int = 0, h: int = 0) -> Tuple[int, int, int, int]:
-    disp_w = display.lcd.get_width()
-    disp_h = display.lcd.get_height()
+def _clamp_coord(x: int, y: int, w: int = 0, h: int = 0, target_lcd=None) -> Tuple[int, int, int, int]:
+    lcd = target_lcd if target_lcd is not None else display.lcd
+    disp_w = lcd.get_width()
+    disp_h = lcd.get_height()
     cx = max(0, min(x, disp_w - 1))
     cy = max(0, min(y, disp_h - 1))
     cw = max(1, min(w, disp_w - cx)) if w > 0 else 0
@@ -131,14 +132,16 @@ class ClockScreen:
             return matched_phase, bg_name, led_color
         return matched_phase, "background.png", led_color
 
-    def display_static_elements(self):
+    def display_static_elements(self, target_lcd=None):
         if not config.CLOCK_THEME_DATA:
             return
+
+        lcd = target_lcd if target_lcd is not None else display.lcd
 
         # Ensure correct orientation for clock theme
         from library.display import get_theme_orientation
         clock_orient = get_theme_orientation(config.CLOCK_THEME_DATA)
-        display.lcd.SetOrientation(clock_orient)
+        lcd.SetOrientation(clock_orient)
 
         theme_path = config.CLOCK_THEME_DATA.get("PATH", "")
 
@@ -147,7 +150,7 @@ class ClockScreen:
         self._current_bg_name = bg_name
 
         try:
-            display.lcd.SetBackplateLedColor(led_color)
+            lcd.SetBackplateLedColor(led_color)
         except Exception:
             pass
 
@@ -163,9 +166,10 @@ class ClockScreen:
                 img_data.get("Y", 0),
                 img_data.get("WIDTH", 0),
                 img_data.get("HEIGHT", 0),
+                target_lcd=lcd,
             )
             logger.debug(f"ClockScreen: Drawing static image '{name}' from {img_path}")
-            display.lcd.DisplayBitmap(
+            lcd.DisplayBitmap(
                 bitmap_path=img_path,
                 x=x,
                 y=y,
@@ -182,8 +186,9 @@ class ClockScreen:
                 txt_data.get("Y", 0),
                 txt_data.get("WIDTH", 0),
                 txt_data.get("HEIGHT", 0),
+                target_lcd=lcd,
             )
-            display.lcd.DisplayText(
+            lcd.DisplayText(
                 text=txt_data.get("TEXT", ""),
                 x=x,
                 y=y,
@@ -198,11 +203,14 @@ class ClockScreen:
                 anchor=txt_data.get("ANCHOR", "lt"),
             )
 
-    def render(self, force_redraw: bool = False):
+    def render(self, force_redraw: bool = False, target_lcd=None):
         if not config.CLOCK_THEME_DATA:
             return
 
-        if force_redraw:
+        lcd = target_lcd if target_lcd is not None else display.lcd
+        is_virtual = (target_lcd is not None)
+
+        if force_redraw or is_virtual:
             self.reset_cache()
 
         phase, bg_name, led_color = self.get_current_phase()
@@ -210,7 +218,7 @@ class ClockScreen:
             logger.info(f"ClockScreen: Day phase changed to {phase} ({bg_name})")
             self._current_phase = phase
             self._current_bg_name = bg_name
-            self.display_static_elements()
+            self.display_static_elements(target_lcd=lcd)
             force_redraw = True
 
         theme_path = config.CLOCK_THEME_DATA.get("PATH", "")
@@ -224,15 +232,17 @@ class ClockScreen:
             show_seconds = time_cfg.get("SHOW_SECONDS", True)
             time_str = now.strftime("%H:%M:%S" if show_seconds else "%H:%M")
 
-            if time_str != self._last_time_str or force_redraw:
-                self._last_time_str = time_str
+            if time_str != self._last_time_str or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_time_str = time_str
                 tx, ty, tw, th = _clamp_coord(
                     time_cfg.get("X", 350),
                     time_cfg.get("Y", 25),
                     time_cfg.get("WIDTH", 0),
                     time_cfg.get("HEIGHT", 0),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=time_str,
                     x=tx,
                     y=ty,
@@ -256,15 +266,17 @@ class ClockScreen:
             except:
                 date_str = now.strftime("%A, %d %B %Y").capitalize()
 
-            if date_str != self._last_date_str or force_redraw:
-                self._last_date_str = date_str
+            if date_str != self._last_date_str or force_redraw or is_virtual:
+                if not is_virtual:
+                    self._last_date_str = date_str
                 dx, dy, dw, dh = _clamp_coord(
                     date_cfg.get("X", 350),
                     date_cfg.get("Y", 96),
                     date_cfg.get("WIDTH", 0),
                     date_cfg.get("HEIGHT", 0),
+                    target_lcd=lcd,
                 )
-                display.lcd.DisplayText(
+                lcd.DisplayText(
                     text=date_str,
                     x=dx,
                     y=dy,
@@ -301,8 +313,9 @@ class ClockScreen:
                         flame_cfg.get("Y", 135),
                         flame_cfg.get("WIDTH", 60),
                         flame_cfg.get("HEIGHT", 70),
+                        target_lcd=lcd,
                     )
-                    display.lcd.DisplayBitmap(
+                    lcd.DisplayBitmap(
                         bitmap_path=frame_path,
                         x=fx,
                         y=fy,

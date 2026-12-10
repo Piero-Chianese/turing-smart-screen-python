@@ -75,6 +75,15 @@ DELAY_BETWEEN_THREADS = 0.25
 
 if __name__ == "__main__":
 
+    # Attach to user desktop if launched from a separate desktop session
+    if platform.system() == "Windows":
+        try:
+            import win32service
+            hdesk = win32service.OpenDesktop("default", 0, False, win32con.GENERIC_ALL)
+            hdesk.SetThreadDesktop()
+        except Exception:
+            pass
+
     # Apply system locale to this program
     locale.setlocale(locale.LC_ALL, '')
 
@@ -93,6 +102,12 @@ if __name__ == "__main__":
         logger.debug("(Waited %.1fs)" % wait_time)
 
     def clean_stop(tray_icon=None):
+        try:
+            from library.web.web_server import web_server
+            web_server.stop()
+        except Exception:
+            pass
+
         # Turn screen and LEDs off before stopping
         display.turn_off()
 
@@ -191,7 +206,28 @@ if __name__ == "__main__":
                     text='Schermata Orologio Charizard',
                     action=lambda icon, item: page_manager.toggle_clock_page())
             )
+        if config.CONFIG_DATA.get("agent_screen", {}).get("ENABLED", True):
+            menu_items.append(
+                pystray.MenuItem(
+                    text='Schermata Monitor Agenti',
+                    action=lambda icon, item: page_manager.toggle_agent_page())
+            )
+        if config.CONFIG_DATA.get("usage_screen", {}).get("ENABLED", True):
+            menu_items.append(
+                pystray.MenuItem(
+                    text='Schermata Token Quota',
+                    action=lambda icon, item: page_manager.toggle_usage_page())
+            )
+
+        from library.web.web_server import web_server
+        def on_toggle_web_tray(icon, item):
+            web_server.toggle(tray_icon=icon)
+
         menu_items.extend([
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                text=lambda item: web_server.get_tray_text(),
+                action=on_toggle_web_tray),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 text='Configure',
@@ -208,6 +244,7 @@ if __name__ == "__main__":
             icon=Image.open(MAIN_DIRECTORY / "res/icons/monitor-icon-17865/64.png"),
             menu=pystray.Menu(*menu_items)
         )
+        web_server.set_tray_icon(tray_icon)
 
         # For platforms != macOS, display the tray icon now with non-blocking function
         if platform.system() != "Darwin":
@@ -279,6 +316,10 @@ if __name__ == "__main__":
             scheduler.MediaStats(); time.sleep(DELAY_BETWEEN_THREADS)
         if config.CONFIG_DATA.get("clock_screen", {}).get("ENABLED", False):
             scheduler.ClockStats(); time.sleep(DELAY_BETWEEN_THREADS)
+        if config.CONFIG_DATA.get("agent_screen", {}).get("ENABLED", True):
+            scheduler.AgentStats(); time.sleep(DELAY_BETWEEN_THREADS)
+        if config.CONFIG_DATA.get("usage_screen", {}).get("ENABLED", True):
+            scheduler.UsageStats(); time.sleep(DELAY_BETWEEN_THREADS)
     else:
         logger.info("Theme screenshots mode enabled - program will run %d iterations then close." % args.theme_screenshots)
         # Run a predefined number of time to generate theme screenshot then close
@@ -321,6 +362,9 @@ if __name__ == "__main__":
         wndclass.lpszClassName = "turingEventWndClass"
         HOTKEY_ID_MEDIA = 1001
         HOTKEY_ID_CLOCK = 1002
+        HOTKEY_ID_AGENT = 1003
+        HOTKEY_ID_USAGE = 1004
+        HOTKEY_ID_WEB = 1005
 
         def on_win32_hotkey(hWnd, msg, wParam, lParam):
             if wParam == HOTKEY_ID_MEDIA:
@@ -329,6 +373,16 @@ if __name__ == "__main__":
             elif wParam == HOTKEY_ID_CLOCK:
                 logger.info("Hotkey triggered: toggling clock screen")
                 page_manager.toggle_clock_page()
+            elif wParam == HOTKEY_ID_AGENT:
+                logger.info("Hotkey triggered: toggling agent screen")
+                page_manager.toggle_agent_page()
+            elif wParam == HOTKEY_ID_USAGE:
+                logger.info("Hotkey triggered: toggling usage screen")
+                page_manager.toggle_usage_page()
+            elif wParam == HOTKEY_ID_WEB:
+                logger.info("Hotkey triggered: toggling iPad web server")
+                from library.web.web_server import web_server
+                web_server.toggle(tray_icon=tray_icon)
             return 0
 
         messageMap = {win32con.WM_QUERYENDSESSION: on_win32_wm_event,
@@ -379,6 +433,41 @@ if __name__ == "__main__":
                         logger.info(f"Registered global hotkey '{clock_hotkey}' for clock screen")
                     except Exception as he:
                         logger.warning(f"Error registering hotkey '{clock_hotkey}': {he}")
+
+            if config.CONFIG_DATA.get("agent_screen", {}).get("ENABLED", True):
+                agent_hotkey = config.CONFIG_DATA.get("agent_screen", {}).get("HOTKEY", "ctrl+shift+a")
+                mods_a, vk_a = parse_hotkey_string(agent_hotkey)
+                if vk_a != 0:
+                    try:
+                        win32gui.RegisterHotKey(hwnd, HOTKEY_ID_AGENT, mods_a, vk_a)
+                        logger.info(f"Registered global hotkey '{agent_hotkey}' for agent screen")
+                    except Exception as he:
+                        logger.warning(f"Error registering hotkey '{agent_hotkey}': {he}")
+
+            if config.CONFIG_DATA.get("usage_screen", {}).get("ENABLED", True):
+                usage_hotkey = config.CONFIG_DATA.get("usage_screen", {}).get("HOTKEY", "ctrl+shift+u")
+                mods_u, vk_u = parse_hotkey_string(usage_hotkey)
+                if vk_u != 0:
+                    try:
+                        win32gui.RegisterHotKey(hwnd, HOTKEY_ID_USAGE, mods_u, vk_u)
+                        logger.info(f"Registered global hotkey '{usage_hotkey}' for usage screen")
+                    except Exception as he:
+                        logger.warning(f"Error registering hotkey '{usage_hotkey}': {he}")
+
+            web_hotkey = config.CONFIG_DATA.get("web_server", {}).get("HOTKEY", "ctrl+shift+w")
+            if web_hotkey:
+                mods_w, vk_w = parse_hotkey_string(web_hotkey)
+                if vk_w != 0:
+                    try:
+                        win32gui.RegisterHotKey(hwnd, HOTKEY_ID_WEB, mods_w, vk_w)
+                        logger.info(f"Registered global hotkey '{web_hotkey}' for iPad web server")
+                    except Exception as he:
+                        logger.warning(f"Error registering hotkey '{web_hotkey}': {he}")
+
+            from library.web.web_server import web_server
+            if config.CONFIG_DATA.get("web_server", {}).get("ENABLED", False):
+                web_server.start(tray_icon=tray_icon)
+
             while True:
                 # Receive and dispatch window messages
                 win32gui.PumpWaitingMessages()

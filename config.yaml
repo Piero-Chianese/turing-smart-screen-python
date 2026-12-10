@@ -4,7 +4,7 @@ config:
   # Use AUTO for COM port auto-discovery (may not work on every setup) or if device is not detected as a COM port
   # COM_PORT: "/dev/ttyACM0"
   # COM_PORT: "COM3"
-  COM_PORT: AUTO
+  COM_PORT: "COM3"
 
   # Theme to use (located in res/themes)
   # Use the name of the folder as value
@@ -76,7 +76,7 @@ display:
   # By default, this program resets the display on startup, in case it is in a degraded state from previous runs.
   # This behavior causes the display to disconnect/reconnect, and the COM port to change.
   # On some displays (like rev. A) it can be an issue, in this case change the value to "false".
-  RESET_ON_STARTUP: false
+  RESET_ON_STARTUP: true
 
 
 media_screen:
@@ -104,7 +104,7 @@ clock_screen:
 
   # Global hotkey to open or toggle the Clock screen
   # Supported examples: "ctrl+shift+c", "ctrl+alt+c", "f9", "f10"
-  HOTKEY: "ctrl+shift+c"
+  HOTKEY: ctrl+shift+c
 
   # Theme to use for the clock screen (folder in res/themes)
   THEME: LandscapeCharizardClock
@@ -112,5 +112,34 @@ clock_screen:
   # Refresh interval in seconds (default: 1 second, updates clock seconds & animated flame)
   INTERVAL: 1
 
-  # Refresh interval in seconds (1 second for digital clock)
-  INTERVAL: 1
+agent_screen:
+  # Enable the Antigravity Multi-Agent & Tasks monitor screen
+  ENABLED: true
+
+  # Global hotkey to open or toggle the Agent monitor screen
+  HOTKEY: ctrl+shift+a
+
+  # Refresh interval in seconds when the agent monitor screen is active
+  INTERVAL: 2
+
+usage_screen:
+  # Enable the AI Token Usage & Quota Monitor screen
+  ENABLED: true
+
+  # Global hotkey to open or toggle the Usage monitor screen
+  HOTKEY: ctrl+shift+u
+
+  # Refresh interval in seconds when the usage screen is active
+  INTERVAL: 5
+
+
+web_server:
+  # Web stream server to mirror the display on any browser (e.g. old iPad, tablet, smartphone)
+  # False = start on-demand only when requested (via tray button or hotkey)
+  ENABLED: false
+
+  # Port for the web server (accessible via http://<YOUR_PC_IP>:8080)
+  PORT: 8080
+
+  # Global hotkey to toggle the web server ON / OFF
+  HOTKEY: ctrl+shift+w

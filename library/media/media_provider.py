@@ -44,7 +44,9 @@ class MediaProvider:
     """
 
     def __init__(self):
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._polling_lock = threading.Lock()
+        self._is_polling = False
         self._cached_info: Dict[str, Any] = {
             "status": "STOPPED",
             "title": "",
@@ -61,26 +63,42 @@ class MediaProvider:
         self._last_poll_time = 0.0
 
     def get_info(self) -> Dict[str, Any]:
-        """Returns the latest media playback information."""
+        """Returns the latest media playback information non-blockingly."""
         now = time.time()
-        # Poll at most once every 0.35 seconds
-        if now - self._last_poll_time > 0.35:
-            self._poll()
+        # Trigger background poll at most once every 0.35 seconds
+        if now - self._last_poll_time > 0.35 and not self._is_polling:
             self._last_poll_time = now
+            threading.Thread(target=self._safe_poll, daemon=True).start()
 
         with self._lock:
             return dict(self._cached_info)
 
-    def _poll(self):
+    def _safe_poll(self):
         if wmc is None:
             return
-
+        if not self._polling_lock.acquire(blocking=False):
+            return
+        self._is_polling = True
         try:
-            info = asyncio.run(self._async_fetch())
-            with self._lock:
-                self._cached_info = info
-        except Exception as e:
-            logger.debug(f"MediaProvider poll error: {e}")
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                info = loop.run_until_complete(
+                    asyncio.wait_for(self._async_fetch(), timeout=2.0)
+                )
+                if info:
+                    with self._lock:
+                        self._cached_info = info
+            finally:
+                loop.close()
+        except (asyncio.TimeoutError, Exception) as e:
+            logger.debug(f"MediaProvider safe poll notice: {e}")
+        finally:
+            self._is_polling = False
+            self._polling_lock.release()
+
+    def _poll(self):
+        self._safe_poll()
 
     async def _async_fetch(self) -> Dict[str, Any]:
         try:

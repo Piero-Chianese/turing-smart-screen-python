@@ -21,6 +21,8 @@ else:
 PAGE_SYSTEM = "SYSTEM"
 PAGE_MEDIA = "MEDIA"
 PAGE_CLOCK = "CLOCK"
+PAGE_AGENTS = "AGENTS"
+PAGE_USAGE = "USAGE"
 
 
 def parse_hotkey_string(hotkey_str: str) -> Tuple[int, int]:
@@ -67,7 +69,7 @@ class PageManager:
 
     def __init__(self):
         self._current_page = PAGE_SYSTEM
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._auto_return_timer: Optional[threading.Timer] = None
 
     @property
@@ -85,6 +87,10 @@ class PageManager:
             pages.append(PAGE_MEDIA)
         if config.CONFIG_DATA.get("clock_screen", {}).get("ENABLED", False):
             pages.append(PAGE_CLOCK)
+        if config.CONFIG_DATA.get("agent_screen", {}).get("ENABLED", True):
+            pages.append(PAGE_AGENTS)
+        if config.CONFIG_DATA.get("usage_screen", {}).get("ENABLED", True):
+            pages.append(PAGE_USAGE)
         return pages
 
     def toggle_page(self):
@@ -107,6 +113,32 @@ class PageManager:
         with self._lock:
             target = PAGE_SYSTEM if self._current_page == PAGE_CLOCK else PAGE_CLOCK
         self.switch_to_page(target)
+
+    def toggle_agent_page(self):
+        with self._lock:
+            target = PAGE_SYSTEM if self._current_page == PAGE_AGENTS else PAGE_AGENTS
+        self.switch_to_page(target)
+
+    def toggle_usage_page(self):
+        with self._lock:
+            target = PAGE_SYSTEM if self._current_page == PAGE_USAGE else PAGE_USAGE
+        self.switch_to_page(target)
+
+    def refresh_active_page(self):
+        with self._lock:
+            current = self._current_page
+            if hasattr(display.lcd, 'text_bbox_cache'):
+                display.lcd.text_bbox_cache.clear()
+        if current == PAGE_MEDIA:
+            self._activate_media_page()
+        elif current == PAGE_CLOCK:
+            self._activate_clock_page()
+        elif current == PAGE_AGENTS:
+            self._activate_agent_page()
+        elif current == PAGE_USAGE:
+            self._activate_usage_page()
+        else:
+            self._activate_system_page()
 
     def switch_to_page(self, page_name: str):
         with self._lock:
@@ -135,6 +167,10 @@ class PageManager:
             self._activate_media_page()
         elif page_name == PAGE_CLOCK:
             self._activate_clock_page()
+        elif page_name == PAGE_AGENTS:
+            self._activate_agent_page()
+        elif page_name == PAGE_USAGE:
+            self._activate_usage_page()
         else:
             self._activate_system_page()
 
@@ -175,6 +211,20 @@ class PageManager:
 
         clock_screen.display_static_elements()
         clock_screen.render(force_redraw=True)
+
+    def _activate_agent_page(self):
+        from library.agents.agent_screen import agent_screen
+        from library.display import get_theme_orientation
+        sys_orient = get_theme_orientation(config.THEME_DATA)
+        display.lcd.SetOrientation(sys_orient)
+        agent_screen.refresh()
+
+    def _activate_usage_page(self):
+        from library.agents.usage_screen import usage_screen
+        from library.display import get_theme_orientation
+        sys_orient = get_theme_orientation(config.THEME_DATA)
+        display.lcd.SetOrientation(sys_orient)
+        usage_screen.refresh()
 
     def _activate_system_page(self):
         from library.display import get_theme_orientation

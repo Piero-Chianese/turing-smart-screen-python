@@ -136,6 +136,13 @@ class Display:
         # Set orientation
         self.lcd.SetOrientation(_get_theme_orientation())
 
+        # Setup web stream display hook for iPad / remote dashboard
+        try:
+            from library.web.web_server import web_server
+            web_server.setup_display_hook()
+        except Exception as e:
+            logger.debug(f'Web server hook setup notice: {e}')
+
     def turn_on(self):
         # Turn screen on in case it was turned off previously
         self.lcd.ScreenOn()
@@ -153,11 +160,12 @@ class Display:
         # Turn off backplate RGB LED
         self.lcd.SetBackplateLedColor(led_color=(0, 0, 0))
 
-    def display_static_images(self):
+    def display_static_images(self, target_lcd=None):
+        lcd = target_lcd if target_lcd is not None else self.lcd
         if config.THEME_DATA.get('static_images', False):
             for image in config.THEME_DATA['static_images']:
                 logger.debug(f"Drawing Image: {image}")
-                self.lcd.DisplayBitmap(
+                lcd.DisplayBitmap(
                     bitmap_path=config.THEME_DATA['PATH'] + config.THEME_DATA['static_images'][image].get("PATH"),
                     x=config.THEME_DATA['static_images'][image].get("X", 0),
                     y=config.THEME_DATA['static_images'][image].get("Y", 0),
@@ -165,11 +173,12 @@ class Display:
                     height=config.THEME_DATA['static_images'][image].get("HEIGHT", 0)
                 )
 
-    def display_static_text(self):
+    def display_static_text(self, target_lcd=None):
+        lcd = target_lcd if target_lcd is not None else self.lcd
         if config.THEME_DATA.get('static_text', False):
             for text in config.THEME_DATA['static_text']:
                 logger.debug(f"Drawing Text: {text}")
-                self.lcd.DisplayText(
+                lcd.DisplayText(
                     text=config.THEME_DATA['static_text'][text].get("TEXT"),
                     x=config.THEME_DATA['static_text'][text].get("X", 0),
                     y=config.THEME_DATA['static_text'][text].get("Y", 0),
